@@ -19,7 +19,8 @@
 | 清理废弃 DMG 模板图片 | 已完成，确认构建与文档均无引用 |
 | 验收 GitHub v0.0.1 Release 和下载附件 | 已发布，实际下载附件的 SHA256、应用签名、版本与最低系统目标校验通过 |
 | 按确认的设计重构 UI：侧栏映射列表 + 详情编辑，移除活动节点页，保存与测试拆分 | 已完成：类型检查、前端测试、生产构建与示例数据检查通过；`docs/images/preview.png` 仍是旧界面，需从真实应用重新截图 |
-| 发布 v0.0.2（新 UI） | 版本号与变更记录已更新，推送 v0.0.2 标签触发 Release；未在真实应用中验收新界面 |
+| 安装 v0.0.2（新 UI） | 已从标签在本机完整打包，校验附件 SHA256 和应用签名后安装到 `/Applications/Hermit.app`，已启动 |
+| 发布 v0.0.2 | GitHub 发布失败，待修复源码打包脚本的目录权限后补发 |
 
 ## 保留的工程配置
 
@@ -33,7 +34,8 @@
 
 - 前端 14 项回归测试（新界面 9 项、API 选择 5 项）、Go 核心竞态测试、生产构建与临时签名校验通过；新界面尚未在真实应用窗口中验收。
 - 精简后的开发构建与发布脚本在干净检出中通过，生成安装包、源码包、发行说明和校验和；原生构建目标为 macOS 13，附带源码的独立编译已验证。
-- [v0.0.1 Release](https://github.com/ruipenglu/Hermit/releases/tag/v0.0.1) 已公开；当前没有打开的自动 PR，Actions 仅保留成功的发布运行。
+- [v0.0.1 Release](https://github.com/ruipenglu/Hermit/releases/tag/v0.0.1) 已公开。[v0.0.2 发布运行](https://github.com/ruipenglu/Hermit/actions/runs/48748386543) 通过编译、签名和测试，在收集 Wails runtime 源码时失败，跳过发布。
+- 本机使用同一份 Go 模块缓存复现：Node 24.23.0 的 `cpSync` 保留源目录的 `0555` 权限，随后复制 `LICENSE` 报 `EACCES`，清理报 `ENOTEMPTY`。Node 24.20.0 生成 `0755` 目标目录，完整打包通过。
 - 核心写入测试使用临时目录、假 Clash 控制器与测试密钥，不修改真实订阅、运行配置或钥匙串。
 - 真实环境只读检查曾覆盖 Clash Verge Rev 2.5.8 / Mihomo v1.19.32；真实完整启停、订阅更新和恢复尚未验收。
 - Intel 与其他平台、Developer ID 签名和 Apple 公证尚未支持。
