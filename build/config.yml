@@ -5,7 +5,7 @@ info:
   productIdentifier: "local.hermit.app"
   description: "Fixed local ports for explicit proxy nodes"
   copyright: "© 2026 Hermit contributors"
-  version: "0.0.1"
+  version: "0.0.2"
   cfBundleIconName: "appicon"
 
 dev_mode:
