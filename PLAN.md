@@ -20,7 +20,7 @@
 | 验收 GitHub v0.0.1 Release 和下载附件 | 已发布，实际下载附件的 SHA256、应用签名、版本与最低系统目标校验通过 |
 | 按确认的设计重构 UI：侧栏映射列表 + 详情编辑，移除活动节点页，保存与测试拆分 | 已完成：类型检查、前端测试、生产构建与示例数据检查通过；`docs/images/preview.png` 仍是旧界面，需从真实应用重新截图 |
 | 安装 v0.0.2（新 UI） | 已从标签在本机完整打包，校验附件 SHA256 和应用签名后安装到 `/Applications/Hermit.app`，已启动 |
-| 发布 v0.0.2 | 源码打包权限已修复，Node 24.23.0 本机完整打包通过。GitHub 上的 v0.0.2 标签仍指向首次发布失败的提交 |
+| 发布 v0.0.2 | 已将标签移至修复提交 `6a288db`，[发布流程](https://github.com/ruipenglu/Hermit/actions/runs/48750709801) 通过。[正式版](https://github.com/ruipenglu/Hermit/releases/tag/v0.0.2) 的下载附件 SHA256、应用版本、arm64 架构、签名和源码包内的 Wails 许可证均已核验 |
 
 ## 保留的工程配置
 
@@ -34,7 +34,7 @@
 
 - 前端 14 项回归测试（新界面 9 项、API 选择 5 项）、Go 核心竞态测试、生产构建与临时签名校验通过；新界面尚未在真实应用窗口中验收。
 - 精简后的开发构建与发布脚本在干净检出中通过，生成安装包、源码包、发行说明和校验和；原生构建目标为 macOS 13，附带源码的独立编译已验证。
-- [v0.0.1 Release](https://github.com/ruipenglu/Hermit/releases/tag/v0.0.1) 已公开。[v0.0.2 发布运行](https://github.com/ruipenglu/Hermit/actions/runs/48748386543) 通过编译、签名和测试，在收集 Wails runtime 源码时失败，跳过发布。
+- [v0.0.1 Release](https://github.com/ruipenglu/Hermit/releases/tag/v0.0.1) 已公开。[v0.0.2 首次发布运行](https://github.com/ruipenglu/Hermit/actions/runs/48748386543) 在收集 Wails runtime 源码时失败。
 - Node 24.23.0 会将 Go 模块缓存的只读权限复制到 Wails runtime 暂存目录。打包脚本已为暂存副本添加所有者写权限。本机验证了源码包内的 Wails 许可证与原文件一致、暂存目录清理成功、发行附件 SHA256 校验通过。
 - 核心写入测试使用临时目录、假 Clash 控制器与测试密钥，不修改真实订阅、运行配置或钥匙串。
 - 真实环境只读检查曾覆盖 Clash Verge Rev 2.5.8 / Mihomo v1.19.32；真实完整启停、订阅更新和恢复尚未验收。
