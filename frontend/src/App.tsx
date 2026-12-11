@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, inWails } from './api'
-import type { NodeInfo, PublicState } from './api'
-import { StatusHeader } from './components/StatusHeader'
-import { Toasts, type Toast } from './components/Toasts'
-import { MappingsPage } from './pages/Mappings'
-import { NodesPage } from './pages/Nodes'
-import { MappingEditor, type EditorDraft } from './components/MappingEditor'
-
-type Page = 'mappings' | 'nodes'
+import { api } from './api'
+import type { MappingDraft, NodeInfo, PublicMapping, PublicState, SaveResult } from './api'
+import { Banner } from './components/Banner'
+import { DeleteSheet } from './components/DeleteSheet'
+import { MappingDetail, type Draft } from './components/MappingDetail'
+import { Sidebar } from './components/Sidebar'
+import { byPort, statusKind } from './state'
 
 const emptyState: PublicState = {
   enabled: false, revision: 0, appliedRevision: null,
   mappings: [], history: [], recoveryRequired: false, status: 'loading', errors: [],
 }
 
+const draftFrom = (m: PublicMapping): Draft => ({
+  id: m.id, port: String(m.port), source: m.source === 'manual-uri' ? 'manual-uri' : 'active-profile',
+  target: m.target ?? '', uri: '', enabled: m.enabled,
+})
+
 function App() {
-  const [page, setPage] = useState<Page>('mappings')
   const [state, setState] = useState<PublicState>(emptyState)
   const [nodes, setNodes] = useState<NodeInfo[]>([])
   const [nodesError, setNodesError] = useState('')
@@ -23,20 +25,41 @@ function App() {
   const refreshingNodes = useRef(false)
   const [busy, setBusy] = useState(false)
   const [activity, setActivity] = useState('')
-  const [editor, setEditor] = useState<EditorDraft | null>(null)
-  const [toasts, setToasts] = useState<Toast[]>([])
+  const [testingId, setTestingId] = useState('')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [toastItem, setToastItem] = useState<{ text: string; kind: 'ok' | 'error' } | null>(null)
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>()
   const busyRef = useRef(false)
-  const editorOpen = useRef(false)
-  editorOpen.current = editor !== null
+  const dirtyRef = useRef(false)
+  const initialized = useRef(false)
+
+  const mappings = byPort(state.mappings)
+  const selected = mappings.find((m) => m.id === selectedId) ?? null
+  const isNew = selectedId === 'new'
+  const current = isNew ? draft : selected ? draft ?? draftFrom(selected) : null
+  const dirty = isNew || (!!draft && !!selected && (
+    draft.port !== String(selected.port) || draft.source !== selected.source || draft.enabled !== selected.enabled
+    || (draft.source === 'active-profile' && draft.target !== (selected.target ?? '')) || draft.uri !== ''))
+  dirtyRef.current = dirty
+
+  const port = Number(current?.port)
+  const portError = !current ? ''
+    : !current.port || !Number.isInteger(port) || port < 1024 || port > 65535 ? '端口范围为 1024–65535'
+    : mappings.some((m) => m.id !== current.id && m.port === port) ? '这个端口已被其他映射使用'
+    : ''
+  const canSave = !!current && dirty && !busy && !portError
+    && (current.source === 'active-profile' ? current.target !== '' : current.uri !== '' || !!selected?.hasCredential)
 
   const toast = useCallback((text: string, kind: 'ok' | 'error' = 'ok') => {
-    const id = Math.random().toString(36).slice(2)
-    setToasts((current) => [...current, { id, text, kind }])
-    setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), kind === 'error' ? 6500 : 3800)
+    setToastItem({ text, kind })
+    clearTimeout(toastTimer.current)
+    toastTimer.current = setTimeout(() => setToastItem(null), kind === 'error' ? 6500 : 2600)
   }, [])
 
-  const refresh = useCallback(async (all = true) => {
-    if (busyRef.current || editorOpen.current) return
+  const refresh = useCallback(async (all = true, force = false) => {
+    if (busyRef.current || (!force && dirtyRef.current)) return
     try {
       setState(await api.status())
     } catch (error) {
@@ -64,6 +87,12 @@ function App() {
     window.addEventListener('focus', focus)
     return () => { clearInterval(timer); window.removeEventListener('focus', focus) }
   }, [refresh])
+
+  useEffect(() => {
+    if (initialized.current || mappings.length === 0) return
+    initialized.current = true
+    if (selectedId === null) setSelectedId(mappings[0].id)
+  }, [mappings, selectedId])
 
   // 串行执行后端操作；返回结果中带 state 的（保存/删除）即时回填
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -95,120 +124,110 @@ function App() {
     }
   }, [toast])
 
-  const newMapping = useCallback((target = '') => {
-    const used = new Set((state.mappings ?? []).map((m) => m.port))
-    let port = 18080
-    while (used.has(port)) port++
-    setEditor({ port: String(port), source: 'active-profile', target, uri: '', showURI: false, enabled: true })
-  }, [state.mappings])
+  const select = (id: string | null) => {
+    setSelectedId(id)
+    setDraft(null)
+    setConfirmDelete(false)
+  }
 
-  const editMapping = useCallback((id: string) => {
-    const mapping = (state.mappings ?? []).find((m) => m.id === id)
-    if (!mapping) return
-    setEditor({
-      id: mapping.id, port: String(mapping.port), source: mapping.source as EditorDraft['source'],
-      target: mapping.target ?? '', uri: '', showURI: false, enabled: mapping.enabled,
-    })
-  }, [state.mappings])
+  const add = () => {
+    const used = new Set(mappings.map((m) => m.port))
+    let next = 18080
+    while (used.has(next)) next++
+    setSelectedId('new')
+    setDraft({ id: '', port: String(next), source: 'active-profile', target: '', uri: '', enabled: true })
+  }
 
-  const saveDraft = useCallback(async (draft: EditorDraft, testing: boolean) => {
-    const payload = {
-      id: draft.id ?? '', port: Number(draft.port), source: draft.source,
-      target: draft.source === 'active-profile' ? draft.target : '',
-      uri: draft.source === 'manual-uri' && draft.uri !== '' ? draft.uri : '',
-      enabled: draft.enabled,
+  const save = () => {
+    if (!current || !canSave) return
+    const payload: MappingDraft = {
+      id: current.id, port: Number(current.port), source: current.source,
+      target: current.source === 'active-profile' ? current.target : '',
+      uri: current.source === 'manual-uri' ? current.uri : '',
+      enabled: current.enabled,
     }
-    const result = await perform(
-      testing ? '正在保存、应用并验证连接…' : state.enabled ? '正在保存并自动应用…' : '正在保存映射…',
-      () => testing ? api.saveAndTest(payload) : api.saveMapping(payload),
-    )
-    return result
-  }, [perform, state.enabled])
-
-  const setEnabled = useCallback((enabled: boolean) => {
-    void perform(enabled ? '正在启用固定端口…' : '正在关闭并恢复原脚本…', () => api.setEnabled(enabled),
-      enabled ? () => toast('端口映射已启用') : () => toast('端口映射已关闭'))
-  }, [perform, toast])
-
-  const testMapping = useCallback(async (id: string) => {
-    return perform('正在验证出口和代理链…', async () => {
-      const record = await api.testMapping(id)
-      toast(record.message, record.status === 'verified' ? 'ok' : 'error')
-      return null
+    void perform(state.enabled ? '正在保存并应用…' : '正在保存…', () => api.saveMapping(payload), (result: SaveResult) => {
+      select(result.mapping.id)
+      toast(state.enabled ? '已保存并应用' : '已保存，开启总开关后生效')
     })
-  }, [perform, toast])
+  }
+  const saveRef = useRef(save)
+  saveRef.current = save
 
-  const copyURL = useCallback(async (port: number, protocol: 'http' | 'socks5') => {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 's' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveRef.current() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const setEnabled = (enabled: boolean) => {
+    void perform(enabled ? '正在启用…' : '正在关闭并恢复原脚本…', () => api.setEnabled(enabled),
+      () => toast(enabled ? '端口映射已启用' : '端口映射已关闭'))
+  }
+
+  const test = async (id: string) => {
+    setTestingId(id)
+    await perform('正在测试出口…', () => api.testMapping(id))
+    setTestingId('')
+  }
+
+  const copy = async (text: string) => {
     try {
-      await api.copyText(`${protocol}://127.0.0.1:${port}`)
-      toast(`已复制 ${protocol}://127.0.0.1:${port}`)
+      await api.copyText(text)
+      return true
     } catch (error) {
       toast(String(error), 'error')
+      return false
     }
-  }, [toast])
+  }
+
+  const remove = () => {
+    if (!selected) return
+    const id = selected.id
+    setConfirmDelete(false)
+    void perform('正在删除并自动应用…', () => api.deleteMapping(id), (result: PublicState) => {
+      select(byPort(result.mappings)[0]?.id ?? null)
+      toast('映射已删除')
+    })
+  }
+  const cancelDelete = useCallback(() => setConfirmDelete(false), [])
+
+  const kind = statusKind(state)
 
   return (
-    <div className={`app ${inWails ? 'native' : ''}`}>
-      {inWails && <div className="window-drag" aria-hidden="true" />}
-      <header className="app-header">
-        <div className="brand"><img src="/hermit.png" alt="" width={44} height={44} /><div>Hermit<span className="brand-caption">固定端口 · 独立出口</span></div></div>
-        <StatusHeader state={state} busy={busy} onSetEnabled={setEnabled} onRecover={() =>
-          void perform('正在恢复变更前状态…', () => api.recover(), () => toast('已恢复到变更前状态。'))
-        } />
-      </header>
-      <nav className="nav" aria-label="主导航">
-        <button className={`nav-item ${page === 'mappings' ? 'active' : ''}`} aria-current={page === 'mappings' ? 'page' : undefined}
-          onClick={() => setPage('mappings')}>端口映射<span className="count">{(state.mappings ?? []).length}</span></button>
-        <button className={`nav-item ${page === 'nodes' ? 'active' : ''}`} aria-current={page === 'nodes' ? 'page' : undefined}
-          onClick={() => setPage('nodes')}>活动节点<span className="count">{nodes.length}</span></button>
-      </nav>
-      <main className="main-scroll">
-        <div className="content">
-          {(state.recoveryRequired || (state.errors ?? []).length > 0 || ['saved-pending-apply', 'degraded', 'unavailable', 'conflict'].includes(state.status)) && (
-            <div className="notice-banner" role="alert">
-              {state.recoveryRequired ? '上次操作未完成，请先恢复后继续。' : (state.errors ?? []).join('；') || {
-                'saved-pending-apply': '更改已保存，应用后才会更新端口映射。',
-                degraded: '部分端口或节点与预期不一致，请检查映射。',
-                unavailable: '无法连接 Clash，请确认其正在运行。',
-                conflict: '全局脚本存在冲突，请使用原数据目录恢复。',
-              }[state.status]}
-              {state.status === 'saved-pending-apply' && !state.recoveryRequired && <button className="btn compact" disabled={busy} onClick={() => setEnabled(true)}>应用更改</button>}
-            </div>
-          )}
-          {page === 'mappings' && (
-            <MappingsPage state={state} busy={busy} onAdd={newMapping} onEdit={editMapping}
-              onDelete={(id) =>
-                void perform('正在删除并自动应用…', () => api.deleteMapping(id), () => toast('映射已删除。'))
-              }
-              onTest={async (id) => { await testMapping(id) }}
-              onCopy={copyURL} />
-          )}
-          {page === 'nodes' && (
-            <NodesPage nodes={nodes} error={nodesError} loading={nodesLoading} busy={busy} onBind={(name) => { setPage('mappings'); newMapping(name) }} onRefresh={() => void refresh()} />
-          )}
-        </div>
+    <div className="window">
+      <Sidebar state={state} busy={busy} activity={activity} selectedId={selectedId} newPort={isNew ? current?.port ?? '' : ''}
+        onSelect={select} onAdd={add} onAskDelete={() => setConfirmDelete(true)} onSetEnabled={setEnabled} />
+      <main className="detail">
+        <div className="titlebar"><h1>{current ? (isNew ? '新增映射' : '映射详情') : ''}</h1></div>
+        <Banner state={state} busy={busy}
+          onApply={() => void perform(kind === 'degraded' ? '正在重新应用…' : '正在应用更改…', () => api.setEnabled(true))}
+          onRetry={() => void refresh(true, true)}
+          onRecover={() => void perform('正在恢复变更前状态…', () => api.recover(), () => toast('已恢复到变更前的状态'))} />
+        {current ? (
+          <MappingDetail key={selectedId} state={state} mapping={isNew ? null : selected} draft={current} dirty={dirty}
+            portError={portError} canSave={canSave} busy={busy} testing={!!selected && testingId === selected.id}
+            nodes={nodes} nodesLoading={nodesLoading} nodesError={nodesError}
+            onChange={(patch) => setDraft({ ...current, ...patch })} onSave={save}
+            onRevert={() => isNew ? select(mappings[0]?.id ?? null) : setDraft(null)}
+            onTest={() => selected && void test(selected.id)} onCopy={copy} onAskDelete={() => setConfirmDelete(true)} />
+        ) : kind === 'loading' ? (
+          <div className="empty"><span className="spinner" /></div>
+        ) : mappings.length === 0 ? (
+          <div className="empty">
+            <b>还没有端口映射</b><span>为本地端口指定一个固定节点，Clash 的其他分流保持不变。</span>
+            <button className="btn primary" disabled={busy || kind === 'recovery'} onClick={add}>新增映射</button>
+          </div>
+        ) : (
+          <div className="empty"><b>选择一个映射</b><span>在左侧选择要查看或编辑的端口。</span></div>
+        )}
       </main>
-      {busy && <div className="activity" role="status"><span className="spinner" />{activity}</div>}
-      {editor && (
-        <MappingEditor
-          draft={editor}
-          nodes={nodes}
-          nodesError={nodesError}
-          nodesLoading={nodesLoading}
-          mappings={state.mappings ?? []}
-          masterEnabled={state.enabled}
-          busy={busy}
-          hasCredential={editor.id ? (state.mappings ?? []).find((m) => m.id === editor.id)?.hasCredential ?? false : false}
-          onCancel={() => setEditor(null)}
-          onSave={async (draft, testing) => {
-            const result = await saveDraft(draft, testing)
-            return result
-          }}
-          onDone={() => setEditor(null)}
-          onToast={toast}
-        />
+      {confirmDelete && selected && (
+        <DeleteSheet port={selected.port} masterEnabled={state.enabled} onCancel={cancelDelete} onConfirm={remove} />
       )}
-      <Toasts items={toasts} />
+      {toastItem && <div className={`toast ${toastItem.kind}`} role="status">{toastItem.text}</div>}
     </div>
   )
 }

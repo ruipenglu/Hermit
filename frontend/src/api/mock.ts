@@ -110,12 +110,6 @@ export const mockApi: Api = {
     const mapping = await save(draft)
     return { state: state(), mapping }
   },
-  saveAndTest: async (draft) => {
-    const mapping = await save(draft)
-    enabled = true
-    const test = await runTest(mapping.id)
-    return { state: state(), mapping, test }
-  },
   deleteMapping: async (id) => {
     await delay(500)
     mappings = mappings.filter((m) => m.id !== id)

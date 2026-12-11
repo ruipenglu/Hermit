@@ -2,9 +2,9 @@
 import { Clipboard, System } from '@wailsio/runtime'
 import * as AppService from '../../bindings/github.com/ruipenglu/Hermit/internal/app/service.js'
 import type { PublicMapping, PublicState, TestRecord } from '../../bindings/github.com/ruipenglu/Hermit/internal/core/models'
-import type { MappingDraft, NodeInfo, SaveResult, SaveTestResult } from '../../bindings/github.com/ruipenglu/Hermit/internal/app/models'
+import type { MappingDraft, NodeInfo, SaveResult } from '../../bindings/github.com/ruipenglu/Hermit/internal/app/models'
 
-export type { PublicMapping, PublicState, TestRecord, MappingDraft, NodeInfo, SaveResult, SaveTestResult }
+export type { PublicMapping, PublicState, TestRecord, MappingDraft, NodeInfo, SaveResult }
 
 export interface Api {
   version(): Promise<string>
@@ -13,7 +13,6 @@ export interface Api {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   doctor(): Promise<Record<string, any> | null>
   saveMapping(draft: MappingDraft): Promise<SaveResult>
-  saveAndTest(draft: MappingDraft): Promise<SaveTestResult>
   deleteMapping(id: string): Promise<PublicState>
   setEnabled(enabled: boolean): Promise<PublicState>
   testMapping(id: string): Promise<TestRecord>
@@ -31,7 +30,6 @@ const realApi: Api = {
   nodes: () => AppService.Nodes().then((nodes) => nodes ?? []),
   doctor: () => AppService.Doctor(),
   saveMapping: (draft) => AppService.SaveMapping(draft),
-  saveAndTest: (draft) => AppService.SaveAndTest(draft),
   deleteMapping: (id) => AppService.DeleteMapping(id),
   setEnabled: (enabled) => AppService.SetEnabled(enabled),
   testMapping: (id) => AppService.TestMapping(id),

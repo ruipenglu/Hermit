@@ -30,12 +30,12 @@ Each app needs to support manual HTTP or SOCKS5 proxy settings. Hermit manages p
 
 ## Everyday controls in one window
 
-- **Assign a node**: choose an active node or import a node URI, then give it a local port.
-- **Copy an address**: click a port, choose HTTP or SOCKS5, and paste the URL into your app.
+- **Assign a node**: in the mapping detail, choose a node from the active profile or import a node URI, then give it a local port.
+- **Copy an address**: in the mapping detail, click the SOCKS5 or HTTP address and paste it into your app.
 - **Check the route**: test a connection inline to see its exit IP, latency, and whether the actual proxy chain includes your chosen node.
 - **Control all mappings**: edits apply automatically while enabled. Switching off restores the original script and keeps your mappings for later.
 
-Search by port or node, use light or dark appearance, and work comfortably in a small window.
+Search nodes, follow the system light or dark appearance, and work comfortably in a small window.
 
 ## Get started
 
@@ -43,10 +43,10 @@ The current build targets **Apple Silicon Macs with a macOS 13 minimum**. Start 
 
 1. Open Hermit and add a mapping.
 2. Enter a local port, choose a node, and save.
-3. Enable the mapping master switch, then click the port to copy its proxy address.
+3. Enable the mapping master switch, then copy the proxy address from the mapping detail.
 4. Paste the address into your app's proxy settings and test the connection in Hermit.
 
-Saving while the master switch is off only stores the mapping. **Save and test turns on the master switch and applies all enabled mappings.**
+Saving while the master switch is off only stores the mapping until you switch it on. **Test is available after saving, once the mapping is enabled and applied.**
 
 Supported node URI families: VLESS, VMess, Trojan, Shadowsocks, ShadowsocksR, Hysteria, Hysteria2, and TUIC.
 
