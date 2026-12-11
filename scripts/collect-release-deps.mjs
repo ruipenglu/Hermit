@@ -51,8 +51,11 @@ for (const line of new Set(modules.split('\n').filter(Boolean))) {
   }
 }
 const wails = run(['list', '-m', '-f', '{{.Dir}}', 'github.com/wailsapp/wails/v3'])
-cpSync(join(wails, 'internal/runtime/desktop/@wailsio/runtime'), join(source, 'dependency-sources/wails-runtime'), { recursive: true })
-cpSync(join(wails, 'LICENSE'), join(source, 'dependency-sources/wails-runtime/LICENSE'))
+const runtimeSource = join(source, 'dependency-sources/wails-runtime')
+cpSync(join(wails, 'internal/runtime/desktop/@wailsio/runtime'), runtimeSource, { recursive: true })
+// Go caches modules read-only. The staging tree must allow license insertion and cleanup.
+execFileSync('chmod', ['-R', 'u+w', runtimeSource])
+cpSync(join(wails, 'LICENSE'), join(runtimeSource, 'LICENSE'))
 const lock = JSON.parse(readFileSync(join(root, 'frontend/package-lock.json'), 'utf8'))
 for (const [path, pkg] of Object.entries(lock.packages)) {
   if (!path || pkg.dev) continue
